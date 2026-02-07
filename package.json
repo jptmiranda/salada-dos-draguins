@@ -3,12 +3,14 @@
   "type": "module",
   "version": "0.0.1",
   "scripts": {
+    "parse": "node scripts/parse-channels.mjs",
     "dev": "astro dev",
-    "build": "astro build",
+    "build": "node scripts/parse-channels.mjs && node scripts/fetch-avatars.mjs && astro build",
     "preview": "astro preview",
     "astro": "astro"
   },
   "dependencies": {
-    "astro": "^5.17.1"
+    "astro": "^5.17.1",
+    "cheerio": "^1.2.0"
   }
 }

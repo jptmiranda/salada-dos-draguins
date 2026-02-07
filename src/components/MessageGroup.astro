@@ -1,0 +1,15 @@
+---
+import Message from './Message.astro';
+
+interface Props {
+  group: any;
+}
+const { group } = Astro.props;
+const { author, messages } = group;
+---
+
+<div class="chatlog__message-group">
+  {messages.map((msg: any, idx: number) => (
+    <Message message={msg} author={author} isFirst={idx === 0} />
+  ))}
+</div>

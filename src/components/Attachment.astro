@@ -1,0 +1,39 @@
+---
+interface Props {
+  attachment: any;
+}
+const { attachment } = Astro.props;
+---
+
+{attachment.type === 'image' && (
+  <div class:list={['chatlog__attachment', { 'chatlog__attachment--hidden': attachment.isSpoiler }]}
+       onclick={attachment.isSpoiler ? "this.classList.remove('chatlog__attachment--hidden')" : undefined}>
+    {attachment.isSpoiler && <div class="chatlog__attachment-spoiler-caption">SPOILER</div>}
+    <a href={attachment.url} target="_blank" rel="noopener">
+      <img class="chatlog__attachment-media" src={attachment.url} alt={attachment.alt || 'Image'} loading="lazy" />
+    </a>
+  </div>
+)}
+
+{attachment.type === 'video' && (
+  <div class="chatlog__attachment">
+    <video class="chatlog__attachment-media" src={attachment.url} controls preload="metadata"></video>
+  </div>
+)}
+
+{attachment.type === 'file' && (
+  <div class="chatlog__attachment">
+    <div class="chatlog__attachment-generic">
+      <div class="chatlog__attachment-generic-name">
+        <a href={attachment.url} target="_blank" rel="noopener">{attachment.name || 'File'}</a>
+      </div>
+      <div class="chatlog__attachment-generic-size">{attachment.size}</div>
+    </div>
+  </div>
+)}
+
+{attachment.type === 'sticker' && (
+  <div class="chatlog__sticker">
+    <img class="chatlog__sticker--media" src={attachment.url} alt={attachment.alt || 'Sticker'} loading="lazy" />
+  </div>
+)}

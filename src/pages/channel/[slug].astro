@@ -1,0 +1,425 @@
+---
+import Layout from '../../layouts/Layout.astro';
+import ChannelSidebar from '../../components/ChannelSidebar.astro';
+import MessageGroup from '../../components/MessageGroup.astro';
+import NsfwGate from '../../components/NsfwGate.astro';
+import fs from 'node:fs';
+
+export function getStaticPaths() {
+  const index = JSON.parse(fs.readFileSync('public/data/channels-index.json', 'utf-8'));
+  const paths: any[] = [];
+  for (const cat of index.categories) {
+    for (const ch of cat.channels) {
+      paths.push({
+        params: { slug: ch.slug },
+        props: { channel: ch, category: cat.name, index },
+      });
+    }
+  }
+  return paths;
+}
+
+const { slug } = Astro.params;
+const { channel, category, index } = Astro.props;
+
+// Build avatar map from users.json (userId -> currentAvatarUrl)
+const usersData: any[] = JSON.parse(fs.readFileSync('public/data/users.json', 'utf-8'));
+const avatarMap: Record<string, string> = {};
+for (const u of usersData) {
+  if (u.userId) avatarMap[u.userId] = u.currentAvatarUrl || u.avatarUrl;
+}
+
+const newestPage = JSON.parse(
+  fs.readFileSync(`public/data/channels/${slug}/page-${channel.totalPages}.json`, 'utf-8')
+);
+
+// Replace avatars with current ones
+function patchGroups(groups: any[]) {
+  for (const g of groups) {
+    if (g.author?.userId && avatarMap[g.author.userId]) {
+      g.author.avatarUrl = avatarMap[g.author.userId];
+    }
+  }
+  return groups;
+}
+
+const newestGroups = patchGroups([...newestPage.messageGroups].reverse());
+---
+
+<Layout title={`#${channel.name} — ${index.serverName}`}>
+  <ChannelSidebar
+    serverName={index.serverName}
+    guildIcon={index.guildIcon}
+    categories={index.categories}
+    currentSlug={slug}
+  />
+
+  <main class="channel-main" data-slug={slug} data-total-pages={channel.totalPages}>
+    <div class="channel-header">
+      <button class="channel-header__menu" id="sidebar-toggle" aria-label="Toggle sidebar">
+        <svg width="24" height="24" viewBox="0 0 24 24" fill="#b9bbbe">
+          <path d="M3 18h18v-2H3v2zm0-5h18v-2H3v2zm0-7v2h18V6H3z"/>
+        </svg>
+      </button>
+      <span class="channel-header__hash">#</span>
+      <span class="channel-header__name">{channel.name}</span>
+      <span class="channel-header__divider"></span>
+      <span class="channel-header__category">{category}</span>
+      <span class="channel-header__count">{channel.messageCount.toLocaleString()} messages</span>
+    </div>
+
+    <div class="chatlog" id="chatlog">
+      {newestGroups.map((group: any) => (
+        <MessageGroup group={group} />
+      ))}
+    </div>
+
+    <div id="scroll-sentinel" class="scroll-sentinel">
+      <div class="scroll-sentinel__spinner" id="loading-spinner"></div>
+    </div>
+
+    <div id="end-message" class="end-message" style="display:none">
+      <div class="end-message__line"></div>
+      <p class="end-message__text">Beginning of <strong>#{channel.name}</strong></p>
+      <p class="end-message__sub">You've reached the very first messages. {channel.messageCount.toLocaleString()} messages preserved.</p>
+    </div>
+  </main>
+
+  {channel.isNsfw && <NsfwGate channelName={channel.name} />}
+</Layout>
+
+<script id="avatar-map-data" type="application/json" set:html={JSON.stringify(avatarMap)}></script>
+
+<script is:inline>
+(function() {
+  // ── Avatar Map ──
+  var avatarMap = {};
+  try { avatarMap = JSON.parse(document.getElementById('avatar-map-data').textContent); } catch(e) {}
+
+  // ── Infinite Scroll ──
+  var main = document.querySelector('.channel-main');
+  var slug = main.dataset.slug;
+  var totalPages = parseInt(main.dataset.totalPages, 10);
+  var chatlog = document.getElementById('chatlog');
+  var sentinel = document.getElementById('scroll-sentinel');
+  var spinner = document.getElementById('loading-spinner');
+  var endMsg = document.getElementById('end-message');
+  var currentPage = totalPages; // start at newest (already rendered), count down to oldest
+  var loading = false;
+  var done = currentPage <= 1;
+
+  if (done) {
+    spinner.style.display = 'none';
+    endMsg.style.display = 'block';
+  }
+
+  function buildEmbedHtml(embed) {
+    var pill = embed.color
+      ? '<div class="chatlog__embed-color-pill" style="background-color:' + embed.color + '"></div>'
+      : '<div class="chatlog__embed-color-pill chatlog__embed-color-pill--default"></div>';
+
+    var author = '';
+    if (embed.author) {
+      author = '<div class="chatlog__embed-author-container">';
+      if (embed.authorIcon) author += '<img class="chatlog__embed-author-icon" src="' + embed.authorIcon + '" alt="" loading="lazy">';
+      author += '<span class="chatlog__embed-author">' + embed.author + '</span></div>';
+    }
+
+    var title = '';
+    if (embed.title) {
+      title = '<div class="chatlog__embed-title">';
+      title += embed.titleUrl ? '<a href="' + embed.titleUrl + '">' + embed.title + '</a>' : embed.title;
+      title += '</div>';
+    }
+
+    var desc = embed.description ? '<div class="chatlog__embed-description chatlog__markdown">' + embed.description + '</div>' : '';
+
+    var fields = '';
+    if (embed.fields && embed.fields.length) {
+      fields = '<div class="chatlog__embed-fields">';
+      embed.fields.forEach(function(f) {
+        fields += '<div class="chatlog__embed-field' + (f.inline ? ' chatlog__embed-field--inline' : '') + '">';
+        fields += '<div class="chatlog__embed-field-name">' + f.name + '</div>';
+        fields += '<div class="chatlog__embed-field-value">' + f.value + '</div></div>';
+      });
+      fields += '</div>';
+    }
+
+    var thumb = embed.thumbnail ? '<img class="chatlog__embed-thumbnail" src="' + embed.thumbnail + '" alt="" loading="lazy">' : '';
+    var image = embed.image ? '<div class="chatlog__embed-image-container"><img class="chatlog__embed-image" src="' + embed.image + '" alt="" loading="lazy"></div>' : '';
+
+    var footer = '';
+    if (embed.footer) {
+      footer = '<div class="chatlog__embed-footer">';
+      if (embed.footerIcon) footer += '<img class="chatlog__embed-footer-icon" src="' + embed.footerIcon + '" alt="" loading="lazy">';
+      footer += '<span class="chatlog__embed-footer-text">' + embed.footer + '</span></div>';
+    }
+
+    return '<div class="chatlog__embed">' + pill +
+      '<div class="chatlog__embed-content-container"><div class="chatlog__embed-content"><div class="chatlog__embed-text">' +
+      author + title + desc + fields + '</div>' + thumb + '</div>' + image + footer + '</div></div>';
+  }
+
+  function buildMessageHtml(msg, author, isFirst) {
+    var aside = '<div class="chatlog__message-aside">';
+    if (msg.reference && isFirst) aside += '<div class="chatlog__reference-symbol"></div>';
+    if (isFirst) {
+      aside += '<img class="chatlog__avatar" src="' + author.avatarUrl + '" alt="Avatar" loading="lazy">';
+    } else if (msg.shortTimestamp) {
+      aside += '<div class="chatlog__short-timestamp" title="' + (msg.shortTimestampTitle || msg.shortTimestamp) + '">' + msg.shortTimestamp + '</div>';
+    }
+    aside += '</div>';
+
+    var primary = '<div class="chatlog__message-primary">';
+
+    if (msg.reference) {
+      primary += '<div class="chatlog__reference" data-ref-id="' + msg.reference.messageId + '">';
+      primary += '<img class="chatlog__reference-avatar" src="' + msg.reference.authorAvatar + '" alt="" loading="lazy">';
+      primary += '<span class="chatlog__reference-author">' + msg.reference.authorName + '</span>';
+      primary += '<span class="chatlog__reference-content">' + msg.reference.contentHtml + '</span></div>';
+    }
+
+    if (isFirst) {
+      primary += '<div class="chatlog__header">';
+      primary += '<span class="chatlog__author" style="color:' + author.color + '">' + author.name + '</span>';
+      if (author.isBot) primary += '<span class="chatlog__bot-label">BOT</span>';
+      primary += '<span class="chatlog__timestamp">' + (msg.timestamp || '') + '</span></div>';
+    }
+
+    primary += '<div class="chatlog__content chatlog__markdown">' + msg.contentHtml;
+    if (msg.editedTimestamp) primary += '<span class="chatlog__edited-timestamp" title="' + msg.editedTimestamp + '">(edited)</span>';
+    primary += '</div>';
+
+    // Attachments
+    (msg.attachments || []).forEach(function(att) {
+      if (att.type === 'image') {
+        var cls = 'chatlog__attachment' + (att.isSpoiler ? ' chatlog__attachment--hidden' : '');
+        primary += '<div class="' + cls + '"' + (att.isSpoiler ? " onclick=\"this.classList.remove('chatlog__attachment--hidden')\"" : '') + '>';
+        if (att.isSpoiler) primary += '<div class="chatlog__attachment-spoiler-caption">SPOILER</div>';
+        primary += '<a href="' + att.url + '" target="_blank" rel="noopener"><img class="chatlog__attachment-media" src="' + att.url + '" alt="' + (att.alt || '') + '" loading="lazy"></a></div>';
+      } else if (att.type === 'video') {
+        primary += '<div class="chatlog__attachment"><video class="chatlog__attachment-media" src="' + att.url + '" controls preload="metadata"></video></div>';
+      } else if (att.type === 'file') {
+        primary += '<div class="chatlog__attachment"><div class="chatlog__attachment-generic"><div class="chatlog__attachment-generic-name"><a href="' + att.url + '" target="_blank" rel="noopener">' + (att.name || 'File') + '</a></div><div class="chatlog__attachment-generic-size">' + (att.size || '') + '</div></div></div>';
+      } else if (att.type === 'sticker') {
+        primary += '<div class="chatlog__sticker"><img class="chatlog__sticker--media" src="' + att.url + '" alt="' + (att.alt || 'Sticker') + '" loading="lazy"></div>';
+      }
+    });
+
+    // Embeds
+    (msg.embeds || []).forEach(function(embed) {
+      primary += buildEmbedHtml(embed);
+    });
+
+    // Reactions
+    if (msg.reactions && msg.reactions.length > 0) {
+      primary += '<div class="chatlog__reactions">';
+      msg.reactions.forEach(function(r) {
+        primary += '<div class="chatlog__reaction" title="' + r.emoji.name + '"><img class="chatlog__emoji chatlog__emoji--small" src="' + r.emoji.imageUrl + '" alt="' + r.emoji.name + '" loading="lazy"><span class="chatlog__reaction-count">' + r.count + '</span></div>';
+      });
+      primary += '</div>';
+    }
+
+    primary += '</div>';
+
+    var pinClass = msg.isPinned ? ' chatlog__message-container--pinned' : '';
+    return '<div id="chatlog__message-container-' + msg.id + '" class="chatlog__message-container' + pinClass + '" data-message-id="' + msg.id + '"><div class="chatlog__message">' + aside + primary + '</div></div>';
+  }
+
+  function buildGroupHtml(group) {
+    var html = '<div class="chatlog__message-group">';
+    group.messages.forEach(function(msg, idx) {
+      html += buildMessageHtml(msg, group.author, idx === 0);
+    });
+    html += '</div>';
+    return html;
+  }
+
+  async function loadNextPage() {
+    if (loading || done) return;
+    loading = true;
+    currentPage--; // count down toward oldest
+
+    try {
+      var res = await fetch('/data/channels/' + slug + '/page-' + currentPage + '.json');
+      if (!res.ok) { done = true; return; }
+      var data = await res.json();
+      // Reverse groups so newest-in-page appears first (top), older below
+      data.messageGroups.reverse();
+      // Patch avatar URLs with current ones
+      data.messageGroups.forEach(function(group) {
+        if (group.author && group.author.userId && avatarMap[group.author.userId]) {
+          group.author.avatarUrl = avatarMap[group.author.userId];
+        }
+      });
+      var html = '';
+      data.messageGroups.forEach(function(group) {
+        html += buildGroupHtml(group);
+      });
+      chatlog.insertAdjacentHTML('beforeend', html);
+
+      // Re-attach spoiler listeners for new content
+      chatlog.querySelectorAll('.chatlog__markdown-spoiler--hidden:not([data-spoiler-ready])').forEach(function(el) {
+        el.setAttribute('data-spoiler-ready', '1');
+        el.addEventListener('click', function() { el.classList.remove('chatlog__markdown-spoiler--hidden'); });
+      });
+
+      if (currentPage <= 1) {
+        done = true;
+        spinner.style.display = 'none';
+        endMsg.style.display = 'block';
+      }
+    } catch (e) {
+      console.error('Failed to load page', currentPage, e);
+      done = true;
+    } finally {
+      loading = false;
+    }
+  }
+
+  // IntersectionObserver for infinite scroll
+  if ('IntersectionObserver' in window && !done) {
+    var observer = new IntersectionObserver(function(entries) {
+      if (entries[0].isIntersecting && !loading && !done) {
+        loadNextPage();
+      }
+    }, { rootMargin: '800px' });
+    observer.observe(sentinel);
+  }
+
+  // ── Reference click-to-scroll ──
+  document.addEventListener('click', function(e) {
+    var ref = e.target.closest('.chatlog__reference[data-ref-id]');
+    if (!ref) return;
+    var id = ref.dataset.refId;
+    var el = document.getElementById('chatlog__message-container-' + id);
+    if (!el) return;
+    e.preventDefault();
+    el.classList.add('chatlog__message-container--highlighted');
+    el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    setTimeout(function() { el.classList.remove('chatlog__message-container--highlighted'); }, 2000);
+  });
+
+  // ── Text spoiler click-to-reveal ──
+  document.querySelectorAll('.chatlog__markdown-spoiler--hidden').forEach(function(el) {
+    el.setAttribute('data-spoiler-ready', '1');
+    el.addEventListener('click', function() { el.classList.remove('chatlog__markdown-spoiler--hidden'); });
+  });
+
+  // ── Sidebar toggle (mobile) ──
+  var sidebarToggle = document.getElementById('sidebar-toggle');
+  var sidebar = document.getElementById('sidebar');
+  var backdrop = document.getElementById('sidebar-backdrop');
+  if (sidebarToggle && sidebar && backdrop) {
+    sidebarToggle.addEventListener('click', function() {
+      sidebar.classList.toggle('sidebar--open');
+      backdrop.classList.toggle('sidebar__backdrop--visible');
+    });
+    backdrop.addEventListener('click', function() {
+      sidebar.classList.remove('sidebar--open');
+      backdrop.classList.remove('sidebar__backdrop--visible');
+    });
+  }
+})();
+</script>
+
+<style>
+  .channel-main {
+    margin-left: 240px;
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+  }
+  .channel-header {
+    position: sticky;
+    top: 0;
+    z-index: 100;
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    padding: 12px 16px;
+    background-color: #36393e;
+    border-bottom: 1px solid #202225;
+    box-shadow: 0 1px 0 rgba(0,0,0,0.2);
+  }
+  .channel-header__menu {
+    display: none;
+    background: none;
+    border: none;
+    cursor: pointer;
+    padding: 4px;
+    margin-right: 8px;
+    border-radius: 4px;
+  }
+  .channel-header__menu:hover { background-color: rgba(79,84,92,0.3); }
+  .channel-header__hash {
+    color: #72767d;
+    font-size: 1.3rem;
+    font-weight: 400;
+  }
+  .channel-header__name {
+    color: #fff;
+    font-weight: 600;
+    font-size: 1rem;
+  }
+  .channel-header__divider {
+    width: 1px;
+    height: 24px;
+    margin: 0 8px;
+    background-color: rgba(79,84,92,0.48);
+  }
+  .channel-header__category {
+    color: #72767d;
+    font-size: 0.85rem;
+  }
+  .channel-header__count {
+    margin-left: auto;
+    color: #54575c;
+    font-size: 0.75rem;
+  }
+  .chatlog {
+    padding-left: 0.5rem;
+    padding-right: 0.5rem;
+  }
+
+  .scroll-sentinel {
+    display: flex;
+    justify-content: center;
+    padding: 2rem;
+  }
+  .scroll-sentinel__spinner {
+    width: 32px;
+    height: 32px;
+    border: 3px solid #4f545c;
+    border-top-color: #dcddde;
+    border-radius: 50%;
+    animation: spin 0.8s linear infinite;
+  }
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  .end-message {
+    padding: 1.5rem 1rem 3rem;
+    text-align: center;
+  }
+  .end-message__line {
+    height: 1px;
+    background: #4f545c;
+    margin-bottom: 1rem;
+    opacity: 0.4;
+  }
+  .end-message__text {
+    color: #fff;
+    font-size: 1.1rem;
+    font-weight: 600;
+    margin-bottom: 0.25rem;
+  }
+  .end-message__sub {
+    color: #72767d;
+    font-size: 0.8rem;
+  }
+
+  @media (max-width: 768px) {
+    .channel-main { margin-left: 0; }
+    .channel-header__menu { display: block; }
+  }
+</style>

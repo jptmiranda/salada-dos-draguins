@@ -1,0 +1,16 @@
+---
+interface Props {
+  reaction: any;
+}
+const { reaction } = Astro.props;
+---
+
+<div class="chatlog__reaction" title={reaction.emoji.name}>
+  <img
+    class="chatlog__emoji chatlog__emoji--small"
+    src={reaction.emoji.imageUrl}
+    alt={reaction.emoji.name}
+    loading="lazy"
+  />
+  <span class="chatlog__reaction-count">{reaction.count}</span>
+</div>

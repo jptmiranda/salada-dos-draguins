@@ -1,0 +1,63 @@
+---
+interface Props {
+  embed: any;
+}
+const { embed } = Astro.props;
+---
+
+<div class="chatlog__embed">
+  <div
+    class:list={['chatlog__embed-color-pill', { 'chatlog__embed-color-pill--default': !embed.color }]}
+    style={embed.color ? `background-color: ${embed.color}` : undefined}
+  ></div>
+  <div class="chatlog__embed-content-container">
+    <div class="chatlog__embed-content">
+      <div class="chatlog__embed-text">
+        {embed.author && (
+          <div class="chatlog__embed-author-container">
+            {embed.authorIcon && (
+              <img class="chatlog__embed-author-icon" src={embed.authorIcon} alt="" loading="lazy" />
+            )}
+            <span class="chatlog__embed-author">{embed.author}</span>
+          </div>
+        )}
+        {embed.title && (
+          <div class="chatlog__embed-title">
+            {embed.titleUrl ? <a href={embed.titleUrl}>{embed.title}</a> : embed.title}
+          </div>
+        )}
+        {embed.description && (
+          <div class="chatlog__embed-description chatlog__markdown">
+            <Fragment set:html={embed.description} />
+          </div>
+        )}
+        {embed.fields.length > 0 && (
+          <div class="chatlog__embed-fields">
+            {embed.fields.map((field: any) => (
+              <div class:list={['chatlog__embed-field', { 'chatlog__embed-field--inline': field.inline }]}>
+                <div class="chatlog__embed-field-name">{field.name}</div>
+                <div class="chatlog__embed-field-value"><Fragment set:html={field.value} /></div>
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+      {embed.thumbnail && (
+        <img class="chatlog__embed-thumbnail" src={embed.thumbnail} alt="" loading="lazy" />
+      )}
+    </div>
+    {embed.image && (
+      <div class="chatlog__embed-image-container">
+        <img class="chatlog__embed-image" src={embed.image} alt="" loading="lazy" />
+      </div>
+    )}
+    {embed.footer && (
+      <div class="chatlog__embed-footer">
+        {embed.footerIcon && (
+          <img class="chatlog__embed-footer-icon" src={embed.footerIcon} alt="" loading="lazy" />
+        )}
+        <span class="chatlog__embed-footer-text">{embed.footer}</span>
+      </div>
+    )}
+  </div>
+</div>

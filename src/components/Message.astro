@@ -1,0 +1,72 @@
+---
+import Embed from './Embed.astro';
+import Attachment from './Attachment.astro';
+import Reaction from './Reaction.astro';
+
+interface Props {
+  message: any;
+  author: any;
+  isFirst: boolean;
+}
+const { message, author, isFirst } = Astro.props;
+const {
+  id, timestamp, shortTimestamp, shortTimestampTitle,
+  editedTimestamp, contentHtml, reference,
+  attachments, embeds, reactions, isPinned,
+} = message;
+---
+
+<div
+  id={`chatlog__message-container-${id}`}
+  class:list={['chatlog__message-container', { 'chatlog__message-container--pinned': isPinned }]}
+  data-message-id={id}
+>
+  <div class="chatlog__message">
+    <div class="chatlog__message-aside">
+      {reference && isFirst && <div class="chatlog__reference-symbol"></div>}
+      {isFirst ? (
+        <img class="chatlog__avatar" src={author.avatarUrl} alt="Avatar" loading="lazy" />
+      ) : (
+        shortTimestamp && (
+          <div class="chatlog__short-timestamp" title={shortTimestampTitle || shortTimestamp}>
+            {shortTimestamp}
+          </div>
+        )
+      )}
+    </div>
+
+    <div class="chatlog__message-primary">
+      {reference && (
+        <div class="chatlog__reference" data-ref-id={reference.messageId}>
+          <img class="chatlog__reference-avatar" src={reference.authorAvatar} alt="" loading="lazy" />
+          <span class="chatlog__reference-author">{reference.authorName}</span>
+          <span class="chatlog__reference-content"><Fragment set:html={reference.contentHtml} /></span>
+        </div>
+      )}
+
+      {isFirst && (
+        <div class="chatlog__header">
+          <span class="chatlog__author" style={`color: ${author.color}`}>{author.name}</span>
+          {author.isBot && <span class="chatlog__bot-label">BOT</span>}
+          <span class="chatlog__timestamp">{timestamp}</span>
+        </div>
+      )}
+
+      <div class="chatlog__content chatlog__markdown">
+        <Fragment set:html={contentHtml} />
+        {editedTimestamp && (
+          <span class="chatlog__edited-timestamp" title={editedTimestamp}>(edited)</span>
+        )}
+      </div>
+
+      {attachments.map((att: any) => <Attachment attachment={att} />)}
+      {embeds.map((embed: any) => <Embed embed={embed} />)}
+
+      {reactions.length > 0 && (
+        <div class="chatlog__reactions">
+          {reactions.map((r: any) => <Reaction reaction={r} />)}
+        </div>
+      )}
+    </div>
+  </div>
+</div>

@@ -1,11 +1,184 @@
 ---
-import Welcome from '../components/Welcome.astro';
 import Layout from '../layouts/Layout.astro';
+import fs from 'node:fs';
 
-// Welcome to Astro! Wondering what to do next? Check out the Astro documentation at https://docs.astro.build
-// Don't want to use any of this? Delete everything in this file, the `assets`, `components`, and `layouts` directories, and start fresh.
+const index = JSON.parse(fs.readFileSync('public/data/channels-index.json', 'utf-8'));
+const users: any[] = JSON.parse(fs.readFileSync('public/data/users.json', 'utf-8'));
+const totalMessages = index.categories
+  .flatMap((c: any) => c.channels)
+  .reduce((s: number, ch: any) => s + ch.messageCount, 0);
+const humanUsers = users.filter((u: any) => !u.isBot);
 ---
 
-<Layout>
-	<Welcome />
+<Layout title={`${index.serverName} — Memories`}>
+  <main class="home">
+    <div class="home__hero">
+      <img class="home__guild-icon" src={index.guildIcon} alt="Server icon" />
+      <h1 class="home__title">{index.serverName}</h1>
+      <p class="home__subtitle">Memory archive &middot; {totalMessages.toLocaleString()} messages across {index.categories.flatMap((c: any) => c.channels).length} channels</p>
+    </div>
+
+    <div class="home__channels">
+      {index.categories.map((cat: any) => (
+        <section class="home__category">
+          <h2 class="home__category-name">
+            {cat.name === 'nsfw' ? '\uD83D\uDD1E ' : ''}{cat.name}
+          </h2>
+          <div class="home__grid">
+            {cat.channels.map((ch: any) => (
+              <a href={`/channel/${ch.slug}`} class:list={['home__card', { 'home__card--nsfw': ch.isNsfw }]}>
+                <div class="home__card-top">
+                  <span class="home__card-hash">#</span>
+                  <span class="home__card-name">{ch.name}</span>
+                </div>
+                <div class="home__card-meta">
+                  {ch.messageCount.toLocaleString()} messages
+                </div>
+              </a>
+            ))}
+          </div>
+        </section>
+      ))}
+    </div>
+
+    <section class="home__members">
+      <h2 class="home__category-name">Members &middot; {humanUsers.length}</h2>
+      <div class="home__members-grid">
+        {humanUsers.map((u: any) => (
+          <div class="member">
+            <img class="member__avatar" src={u.currentAvatarUrl || u.avatarUrl} alt={u.currentName || u.name} loading="lazy" />
+            <div class="member__info">
+              <span class="member__name" style={`color: ${u.color}`}>{u.currentName || u.name}</span>
+              <span class="member__count">{u.messageCount.toLocaleString()} msgs</span>
+            </div>
+          </div>
+        ))}
+      </div>
+    </section>
+  </main>
 </Layout>
+
+<style>
+  .home {
+    max-width: 900px;
+    margin: 0 auto;
+    padding: 3rem 1.5rem 4rem;
+  }
+  .home__hero {
+    text-align: center;
+    margin-bottom: 3rem;
+  }
+  .home__guild-icon {
+    width: 96px;
+    height: 96px;
+    border-radius: 50%;
+    margin-bottom: 1rem;
+    box-shadow: 0 4px 24px rgba(0,0,0,0.4);
+  }
+  .home__title {
+    color: #fff;
+    font-size: 2rem;
+    font-weight: 700;
+    margin-bottom: 0.4rem;
+  }
+  .home__subtitle {
+    color: #8e9297;
+    font-size: 0.95rem;
+  }
+  .home__channels { display: flex; flex-direction: column; gap: 2rem; }
+  .home__category-name {
+    color: #8e9297;
+    font-size: 0.8rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    margin-bottom: 0.75rem;
+    padding-left: 2px;
+  }
+  .home__grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+    gap: 0.5rem;
+  }
+  .home__card {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    padding: 12px 14px;
+    border-radius: 8px;
+    background-color: #2f3136;
+    color: #dcddde;
+    text-decoration: none;
+    transition: background-color 0.15s;
+  }
+  .home__card:hover { background-color: #393c42; text-decoration: none; }
+  .home__card--nsfw { border-left: 3px solid #ed4245; }
+  .home__card-top { display: flex; align-items: center; gap: 4px; }
+  .home__card-hash {
+    color: #72767d;
+    font-size: 1.2rem;
+    font-weight: 400;
+  }
+  .home__card-name {
+    color: #fff;
+    font-weight: 600;
+    font-size: 0.95rem;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .home__card-meta {
+    color: #72767d;
+    font-size: 0.75rem;
+  }
+
+  /* Members */
+  .home__members { margin-top: 2.5rem; }
+  .home__members-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+    gap: 0.4rem;
+  }
+  .member {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 8px 10px;
+    border-radius: 6px;
+    background-color: #2f3136;
+    transition: background-color 0.15s;
+  }
+  .member:hover { background-color: #393c42; }
+  .member__avatar {
+    width: 32px;
+    height: 32px;
+    border-radius: 50%;
+    flex-shrink: 0;
+  }
+  .member__info {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+  }
+  .member__name {
+    font-weight: 600;
+    font-size: 0.85rem;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .member__count {
+    color: #72767d;
+    font-size: 0.7rem;
+  }
+
+  /* Entrance animation */
+  .home__hero { animation: fadeIn 0.5s ease; }
+  .home__channels { animation: fadeIn 0.6s ease 0.1s both; }
+  .home__members { animation: fadeIn 0.7s ease 0.2s both; }
+
+  @keyframes fadeIn {
+    from { opacity: 0; transform: translateY(12px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+</style>
